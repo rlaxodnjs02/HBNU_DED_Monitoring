@@ -198,8 +198,14 @@ async def lifespan(app: FastAPI):
         logger.info(f"📋 Trace 이벤트: {event.event_type} - {event.message[:50]}...")
         
         if event.event_type == 'process_start':
-            # 자동저장 시작
-            session_id = event.metadata.get('session_id', f'auto_{datetime.now().strftime("%Y%m%d_%H%M%S")}')
+            # 자동저장 시작 (폴더명 형식: YYMMDD_HHMM_AUTO)
+            now = datetime.now()
+            year = str(now.year)[-2:]  # 마지막 2자리만 (26)
+            month = str(now.month).zfill(2)
+            day = str(now.day).zfill(2)
+            hour = str(now.hour).zfill(2)
+            minute = str(now.minute).zfill(2)
+            session_id = f"{year}{month}{day}_{hour}{minute}_AUTO"
             try:
                 await data_storage.start_temp_storage(session_id)
                 logger.info(f"🚀 자동저장 시작: {session_id}")
@@ -505,9 +511,9 @@ async def start_saving(request: SaveRequest):
             save_path = await data_storage.start_saving(request.folder_name)
             logger.info(f"✅ 데이터 저장 시작됨: {save_path}")
             
-            # Basler 카메라 이미지 저장 시작 (공정 폴더 안에 basler_images 폴더)
+            # Basler 카메라 이미지 저장 시작 (공정 폴더 안에 image 폴더)
             if sensor_manager and "camera" in sensor_manager.collectors:
-                basler_save_dir = os.path.join(save_path, "basler_images")
+                basler_save_dir = os.path.join(save_path, "image")
                 sensor_manager.collectors["camera"].set_save_dir(basler_save_dir)
                 logger.info(f"📷 Basler 이미지 저장 시작: {basler_save_dir}")
             

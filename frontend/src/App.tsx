@@ -39,9 +39,10 @@ function App() {
   const handleInitialSetupComplete = (operator: string) => {
     setOperatorName(operator);
     
-    // 폴더명 자동 생성: YYYYMMDD_HHMM_작업자명
+    // 폴더명 자동 생성: YYMMDD_HHMM_작업자명
+    // 예: 260107_1450_이름 (2026년 01월 07일 14시 50분)
     const now = new Date();
-    const year = now.getFullYear();
+    const year = String(now.getFullYear()).slice(-2); // 마지막 2자리만 (26)
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     const hour = String(now.getHours()).padStart(2, '0');

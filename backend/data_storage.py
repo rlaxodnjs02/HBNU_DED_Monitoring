@@ -7,12 +7,15 @@ import csv
 import json
 import asyncio
 import time
+import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any
 from collections import deque
 import pandas as pd
 import cv2
 import numpy as np
+
+logger = logging.getLogger("HBNU_Backend")
 
 
 class DataStorage:
@@ -40,8 +43,8 @@ class DataStorage:
         self.frame_id = 0
         self.last_hik_save = 0
         
-        # 데이터베이스 경로 설정
-        self.base_db_path = os.path.join(os.path.dirname(__file__), "..", "DB")
+        # 데이터베이스 경로 설정 (backend/DB)
+        self.base_db_path = os.path.join(os.path.dirname(__file__), "DB")
         os.makedirs(self.base_db_path, exist_ok=True)
         
         # 이미지 저장 경로 설정
@@ -69,7 +72,7 @@ class DataStorage:
                 self.temp_storage.append(normalized_data)
                 
         except Exception as e:
-            print(f"❌ 데이터 저장 오류: {e}")
+            logger.error(f"데이터 저장 오류: {e}")
     
     def _normalize_data(self, sensor_data: Dict[str, Any]) -> Dict[str, Any]:
         """센서 데이터를 정규화"""
@@ -167,7 +170,7 @@ class DataStorage:
                 self.last_hik_save = time.time()
                 
         except Exception as e:
-            print(f"⚠️ 이미지 저장 오류: {e}")
+            logger.warning(f"이미지 저장 오류: {e}")
     
     async def _save_to_csv_async(self, data: Dict[str, Any]):
         """CSV 파일에 데이터 저장 (비동기)"""
@@ -202,7 +205,7 @@ class DataStorage:
             )
             
         except Exception as e:
-            print(f"⚠️ CSV 저장 오류: {e}")
+            logger.warning(f"CSV 저장 오류: {e}")
     
     def _write_csv_row(self, filepath: str, data: Dict, file_exists: bool):
         """CSV 파일에 행 추가 (동기 함수)"""
@@ -216,7 +219,7 @@ class DataStorage:
                 
                 writer.writerow(data)
         except Exception as e:
-            print(f"❌ CSV 쓰기 오류: {e}")
+            logger.error(f"CSV 쓰기 오류: {e}")
     
     async def start_saving(self, folder_name: str) -> str:
         """데이터 저장 시작"""
@@ -224,24 +227,25 @@ class DataStorage:
             raise Exception("이미 저장 중입니다")
         
         try:
-            # 저장 폴더 생성
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            # 저장 폴더 생성 (folder_name 형식: YYMMDD_HHMM_이름)
+            # folder_name을 그대로 사용 (프론트엔드에서 이미 형식화됨)
             self.save_folder = os.path.join(
                 self.base_db_path, 
-                f"{folder_name}_{timestamp}"
+                folder_name
             )
             os.makedirs(self.save_folder, exist_ok=True)
             
-            # 이미지 저장 폴더 생성
-            self.image_save_dir = os.path.join(self.save_folder, "meltpool_images")
+            # 이미지 저장 폴더 생성 (image/ 폴더)
+            self.image_save_dir = os.path.join(self.save_folder, "image")
             self.hik_save_dir = os.path.join(self.save_folder, "captures_hik")
             os.makedirs(self.image_save_dir, exist_ok=True)
             os.makedirs(self.hik_save_dir, exist_ok=True)
             
-            # CSV 파일 경로 설정
+            # CSV 파일 경로 설정 (폴더명과 동일한 이름)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             self.current_save_path = os.path.join(
                 self.save_folder, 
-                f"{timestamp}.csv"
+                f"{folder_name}.csv"
             )
             
             self.is_saving = True
@@ -251,7 +255,7 @@ class DataStorage:
             # 1시간마다 새 CSV 파일 생성하는 태스크 시작
             self.save_task = asyncio.create_task(self._csv_rotation_task())
             
-            print(f"✅ 데이터 저장 시작: {self.save_folder}")
+            logger.info(f"데이터 저장 시작: {self.save_folder}")
             return self.save_folder
             
         except Exception as e:
@@ -279,7 +283,7 @@ class DataStorage:
             self.image_save_dir = None
             self.hik_save_dir = None
             
-            print("✅ 데이터 저장 중지 완료")
+            logger.info("데이터 저장 중지 완료")
             
         except Exception as e:
             raise Exception(f"저장 중지 실패: {str(e)}")
@@ -303,7 +307,7 @@ class DataStorage:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                print(f"⚠️ CSV 로테이션 오류: {e}")
+                logger.warning(f"CSV 로테이션 오류: {e}")
     
     def get_latest_data(self) -> Optional[Dict[str, Any]]:
         """최신 데이터 조회"""
@@ -334,11 +338,11 @@ class DataStorage:
             cv2.imwrite(filename, image)
             self.frame_id += 1
             
-            print(f"📸 Basler 이미지 저장: {filename} (Power={power:.1f}W, Area={area:.2f}mm²)")
+            logger.info(f"Basler 이미지 저장: {filename} (Power={power:.1f}W, Area={area:.2f}mm²)")
             return filename
             
         except Exception as e:
-            print(f"⚠️ Basler 이미지 저장 오류: {e}")
+            logger.warning(f"Basler 이미지 저장 오류: {e}")
             return None
     
     def save_hik_image(self, combined_image: np.ndarray) -> Optional[str]:
@@ -354,11 +358,11 @@ class DataStorage:
             )
             cv2.imwrite(filename, combined_image)
             
-            print(f"📹 HikRobot 이미지 저장: {filename}")
+            logger.info(f"HikRobot 이미지 저장: {filename}")
             return filename
             
         except Exception as e:
-            print(f"⚠️ HikRobot 이미지 저장 오류: {e}")
+            logger.warning(f"HikRobot 이미지 저장 오류: {e}")
             return None
     
     async def start_temp_storage(self, session_id: str):
@@ -371,10 +375,10 @@ class DataStorage:
             # 30분 후 자동 정리 태스크 시작
             self.temp_storage_cleanup_task = asyncio.create_task(self._temp_storage_cleanup())
             
-            print(f"📦 임시 저장 시작: {session_id}")
+            logger.info(f"임시 저장 시작: {session_id}")
             
         except Exception as e:
-            print(f"❌ 임시 저장 시작 실패: {e}")
+            logger.error(f"임시 저장 시작 실패: {e}")
             raise Exception(f"임시 저장 시작 실패: {str(e)}")
     
     async def stop_temp_storage(self):
@@ -390,10 +394,10 @@ class DataStorage:
             self.temp_storage_session_id = None
             self.temp_storage_start_time = None
             
-            print("📦 임시 저장 중지 완료")
+            logger.info("임시 저장 중지 완료")
             
         except Exception as e:
-            print(f"❌ 임시 저장 중지 실패: {e}")
+            logger.error(f"임시 저장 중지 실패: {e}")
     
     async def save_temp_storage_to_permanent(self, folder_name: str) -> str:
         """임시 저장된 데이터를 영구 저장으로 이동"""
@@ -401,16 +405,20 @@ class DataStorage:
             raise Exception("저장할 임시 데이터가 없습니다")
         
         try:
-            # 영구 저장 폴더 생성
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            # 영구 저장 폴더 생성 (folder_name 형식: YYMMDD_HHMM_이름)
+            # folder_name을 그대로 사용 (프론트엔드에서 이미 형식화됨)
             permanent_folder = os.path.join(
                 self.base_db_path, 
-                f"{folder_name}_{timestamp}"
+                folder_name
             )
             os.makedirs(permanent_folder, exist_ok=True)
             
-            # CSV 파일 경로 설정
-            csv_path = os.path.join(permanent_folder, f"{timestamp}.csv")
+            # 이미지 저장 폴더 생성
+            image_dir = os.path.join(permanent_folder, "image")
+            os.makedirs(image_dir, exist_ok=True)
+            
+            # CSV 파일 경로 설정 (폴더명과 동일한 이름)
+            csv_path = os.path.join(permanent_folder, f"{folder_name}.csv")
             
             # 임시 데이터를 CSV로 저장
             temp_data_list = list(self.temp_storage)
@@ -426,7 +434,7 @@ class DataStorage:
                     for data in temp_data_list:
                         writer.writerow(data)
                 
-                print(f"✅ 임시 데이터 영구 저장 완료: {csv_path} ({len(temp_data_list)}개 데이터)")
+                logger.info(f"임시 데이터 영구 저장 완료: {csv_path} ({len(temp_data_list)}개 데이터)")
                 
                 # 임시 저장 중지
                 await self.stop_temp_storage()
@@ -436,7 +444,7 @@ class DataStorage:
                 raise Exception("저장할 데이터가 없습니다")
                 
         except Exception as e:
-            print(f"❌ 임시 데이터 영구 저장 실패: {e}")
+            logger.error(f"임시 데이터 영구 저장 실패: {e}")
             raise Exception(f"임시 데이터 영구 저장 실패: {str(e)}")
 
     async def save_temp_storage_to_path(self, dest_path: str) -> str:
@@ -461,13 +469,13 @@ class DataStorage:
                     writer.writeheader()
                     for data in temp_data_list:
                         writer.writerow(data)
-                print(f"✅ 임시 데이터 사용자 경로로 저장 완료: {csv_path} ({len(temp_data_list)}개 데이터)")
+                logger.info(f"임시 데이터 사용자 경로로 저장 완료: {csv_path} ({len(temp_data_list)}개 데이터)")
                 # 임시 저장은 유지(자동저장 계속) — 요청 시에만 중지
                 return dest_path
             else:
                 raise Exception("저장할 데이터가 없습니다")
         except Exception as e:
-            print(f"❌ 사용자 경로 저장 실패: {e}")
+            logger.error(f"사용자 경로 저장 실패: {e}")
             raise Exception(f"사용자 경로 저장 실패: {str(e)}")
     
     async def _temp_storage_cleanup(self):
@@ -477,13 +485,13 @@ class DataStorage:
             await asyncio.sleep(1800)  # 30분 = 1800초
             
             if self.temp_storage_session_id:
-                print(f"🧹 임시 저장 데이터 자동 정리: {self.temp_storage_session_id}")
+                logger.info(f"임시 저장 데이터 자동 정리: {self.temp_storage_session_id}")
                 await self.stop_temp_storage()
                 
         except asyncio.CancelledError:
-            print("🧹 임시 저장 정리 태스크 취소됨")
+            logger.info("임시 저장 정리 태스크 취소됨")
         except Exception as e:
-            print(f"❌ 임시 저장 정리 오류: {e}")
+            logger.error(f"임시 저장 정리 오류: {e}")
     
     def get_temp_storage_info(self) -> Dict[str, Any]:
         """임시 저장 정보 조회"""
