@@ -7,6 +7,7 @@ import Charts from './components/Charts';
 import EmergencyModal from './components/EmergencyModal';
 import InitialSetupModal from './components/InitialSetupModal';
 import ToolPath from './components/ToolPath';
+import { ApiService } from './services/api';
 
 function App() {
   const [emergency, setEmergency] = useState(false);
@@ -36,8 +37,16 @@ function App() {
     setShowEmergencyModal(false);
   };
 
-  const handleInitialSetupComplete = (operator: string) => {
+  const handleInitialSetupComplete = async (operator: string) => {
     setOperatorName(operator);
+    
+    // 백엔드에 작업자명 전달
+    try {
+      await ApiService.setOperator(operator);
+      console.log('✅ 작업자명이 백엔드에 설정되었습니다:', operator);
+    } catch (error) {
+      console.error('❌ 작업자명 설정 실패:', error);
+    }
     
     // 폴더명 자동 생성: YYMMDD_HHMM_작업자명
     // 예: 260107_1450_이름 (2026년 01월 07일 14시 50분)
