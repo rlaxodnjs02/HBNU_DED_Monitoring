@@ -147,6 +147,22 @@ export class ApiService {
   }
 
   /**
+   * 작업자명 설정
+   */
+  static async setOperator(operatorName: string): Promise<{ success: boolean; operator_name: string; message: string }> {
+    const response = await apiClient.post('/api/v1/operator', { operator_name: operatorName });
+    return response.data;
+  }
+
+  /**
+   * 현재 작업자명 조회
+   */
+  static async getOperator(): Promise<{ success: boolean; operator_name: string | null; message: string }> {
+    const response = await apiClient.get('/api/v1/operator');
+    return response.data;
+  }
+
+  /**
    * 이미지 조회
    */
   static async getImage(imageType: string): Promise<string> {

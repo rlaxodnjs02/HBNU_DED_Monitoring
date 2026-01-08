@@ -80,6 +80,11 @@ class SaveRequest(BaseModel):
     dest_path: Optional[str] = None
 
 
+class OperatorRequest(BaseModel):
+    """작업자명 설정 요청 모델"""
+    operator_name: str
+
+
 # 전역 변수
 sensor_manager: Optional[SensorManager] = None
 data_storage: Optional[DataStorage] = None
@@ -97,6 +102,9 @@ slack_notifier: Optional[SlackNotifier] = None
 
 # DED Trace 파일 감시자 (전역 인스턴스)
 trace_watcher: Optional[DEDTraceWatcher] = None
+
+# 현재 작업자명 (자동저장 시 사용)
+current_operator_name: Optional[str] = None
 
 
 @asynccontextmanager
@@ -195,17 +203,20 @@ async def lifespan(app: FastAPI):
     
     async def on_trace_event(event: TraceEvent):
         """Trace 이벤트 발생 시 처리"""
+        global current_operator_name
         logger.info(f"📋 Trace 이벤트: {event.event_type} - {event.message[:50]}...")
         
         if event.event_type == 'process_start':
-            # 자동저장 시작 (폴더명 형식: YYMMDD_HHMM_AUTO)
+            # 자동저장 시작 (폴더명 형식: YYMMDD_HHMM_<작업자명>)
             now = datetime.now()
             year = str(now.year)[-2:]  # 마지막 2자리만 (26)
             month = str(now.month).zfill(2)
             day = str(now.day).zfill(2)
             hour = str(now.hour).zfill(2)
             minute = str(now.minute).zfill(2)
-            session_id = f"{year}{month}{day}_{hour}{minute}_AUTO"
+            # 저장된 작업자명 사용 (없으면 "AUTO")
+            operator = current_operator_name if current_operator_name else "AUTO"
+            session_id = f"{year}{month}{day}_{hour}{minute}_{operator}"
             try:
                 await data_storage.start_temp_storage(session_id)
                 logger.info(f"🚀 자동저장 시작: {session_id}")
@@ -411,6 +422,30 @@ async def root():
         "message": "HBNU Monitoring Backend API",
         "version": "1.0.0",
         "status": "running"
+    }
+
+
+@app.post("/api/v1/operator")
+async def set_operator(request: OperatorRequest):
+    """작업자명 설정"""
+    global current_operator_name
+    current_operator_name = request.operator_name
+    logger.info(f"작업자명 설정: {current_operator_name}")
+    return {
+        "success": True,
+        "operator_name": current_operator_name,
+        "message": f"작업자명이 '{current_operator_name}'으로 설정되었습니다"
+    }
+
+
+@app.get("/api/v1/operator")
+async def get_operator():
+    """현재 작업자명 조회"""
+    global current_operator_name
+    return {
+        "success": True,
+        "operator_name": current_operator_name,
+        "message": f"현재 작업자명: {current_operator_name if current_operator_name else '미설정'}"
     }
 
 
